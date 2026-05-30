@@ -193,7 +193,8 @@ function buildAssignmentsCard(rerender) {
         <span class="color-dot" style="background:${subj.color}"></span>
         <span style="font-size:12px;flex:1;">
           <strong>${child.name}</strong> — ${subj.name}
-          <span style="color:var(--c-muted);">(${freqLabel}${a.duration ? ', ' + a.duration + ' min' : ''}${a.endDate ? ', until ' + formatDate(a.endDate) : ''})</span>
+          <span style="color:var(--c-muted);">(${freqLabel}${a.duration ? ', ' + a.duration + ' min' : ''})</span>
+          <span style="font-size:10px;color:var(--c-muted);margin-left:4px;">${formatDate(a.startDate)} → ${a.endDate ? formatDate(a.endDate) : 'ongoing'}</span>
           ${a.note ? `<em style="font-size:11px;color:var(--c-muted);"> · ${a.note}</em>` : ''}
         </span>
       `;
@@ -218,15 +219,49 @@ function buildAssignmentsCard(rerender) {
   const formGrid = document.createElement('div');
   formGrid.className = 'asgn-form-grid';
 
-  // child selector
-  const childField = makeField('Child');
-  const childSel = document.createElement('select');
-  state.children.forEach(c => {
-    const opt = document.createElement('option');
-    opt.value = c.id; opt.textContent = c.name;
-    childSel.appendChild(opt);
+  // child multi-selector
+  let selectedChildIds = state.children.map(c => c.id);
+
+  const childField = makeField('Children');
+  const childChips = document.createElement('div');
+  childChips.className = 'freq-options';
+
+  function syncChildChips() {
+    const allSel = selectedChildIds.length === state.children.length;
+    allChip.className = 'freq-btn' + (allSel ? ' sel' : '');
+    perChildBtns.forEach(([id, btn]) => {
+      btn.className = 'freq-btn' + (selectedChildIds.includes(id) ? ' sel' : '');
+    });
+  }
+
+  const allChip = document.createElement('button');
+  allChip.type = 'button';
+  allChip.className = 'freq-btn sel';
+  allChip.textContent = 'All';
+  allChip.onclick = () => {
+    selectedChildIds = state.children.map(c => c.id);
+    syncChildChips();
+  };
+  if (state.children.length > 1) childChips.appendChild(allChip);
+
+  const perChildBtns = state.children.map(c => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'freq-btn sel';
+    btn.textContent = c.name;
+    btn.onclick = () => {
+      if (selectedChildIds.includes(c.id)) {
+        if (selectedChildIds.length > 1) selectedChildIds = selectedChildIds.filter(x => x !== c.id);
+      } else {
+        selectedChildIds = [...selectedChildIds, c.id];
+      }
+      syncChildChips();
+    };
+    childChips.appendChild(btn);
+    return [c.id, btn];
   });
-  childField.appendChild(childSel);
+
+  childField.appendChild(childChips);
   formGrid.appendChild(childField);
 
   // subject selector
@@ -321,26 +356,29 @@ function buildAssignmentsCard(rerender) {
   addBtn.className = 'btn primary';
   addBtn.textContent = 'Add';
   addBtn.onclick = () => {
-    const childId = childSel.value;
     const subjectId = subjSel.value;
-    if (!childId || !subjectId) return;
+    if (!selectedChildIds.length || !subjectId) return;
     let freq = { ...selectedFreq };
     if (freq.type === 'nth') freq.n = parseInt(nthInput.value) || 3;
     if (freq.type === 'weekly') freq.weekday = parseInt(wdSel.value);
-    state.assignments.push({
-      id: uniqueId(),
-      childId,
+    const shared = {
       subjectId,
       frequency: freq,
       duration: durInput.value ? parseInt(durInput.value) : null,
       startDate: startInput.value || new Date().toISOString().split('T')[0],
       endDate: endInput.value || null,
       note: noteInput.value.trim() || null,
+    };
+    selectedChildIds.forEach(childId => {
+      state.assignments.push({ id: uniqueId(), childId, ...shared });
     });
     durInput.value = '';
     noteInput.value = '';
     endInput.value = '';
-    save(); showToast('Assignment added!'); rerender();
+    const n = selectedChildIds.length;
+    save();
+    showToast(n > 1 ? `Added for ${n} children!` : 'Assignment added!');
+    rerender();
   };
   addDiv.appendChild(addBtn);
   formGrid.appendChild(addDiv);

@@ -40,8 +40,15 @@ export function renderWeek(el, rerender) {
   dayOffBtn.textContent = 'Toggle day off…';
   dayOffBtn.onclick = () => promptToggleDayOff(dates, rerender);
 
+  const copyBtn = document.createElement('button');
+  copyBtn.className = 'btn';
+  copyBtn.style.fontSize = '11px';
+  copyBtn.textContent = 'Copy week…';
+  copyBtn.onclick = () => copyWeekToClipboard(dates);
+
   header.appendChild(todayBtn);
   header.appendChild(dayOffBtn);
+  header.appendChild(copyBtn);
   el.appendChild(header);
 
   weekNav.querySelector('#wk-prev').onclick = () => {
@@ -125,6 +132,38 @@ function makeDiv(className, text = '') {
   d.className = className;
   if (text) d.textContent = text;
   return d;
+}
+
+function copyWeekToClipboard(dates) {
+  const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+  const lines = [formatWeekRange(state.currentWeek), ''];
+
+  dates.forEach((d, i) => {
+    if (!isSchoolDay(d)) {
+      let reason = 'Weekend';
+      if (isHoliday(d)) reason = state.holidays.find(h => h.date === d)?.name ?? 'Holiday';
+      else if (isDayOff(d)) reason = 'Day off';
+      lines.push(`${dayNames[i]}, ${formatDate(d)} — ${reason}`);
+    } else {
+      lines.push(`${dayNames[i]}, ${formatDate(d)}`);
+      state.children.forEach(child => {
+        const asgns = getAssignmentsForDate(child.id, d);
+        if (!asgns.length) return;
+        const subjects = asgns.map(a => {
+          const subj = state.subjects.find(s => s.id === a.subjectId);
+          return subj ? subj.name + (a.duration ? ` (${a.duration}m)` : '') : null;
+        }).filter(Boolean);
+        lines.push(`  ${child.name}: ${subjects.join(' · ')}`);
+      });
+    }
+    lines.push('');
+  });
+
+  navigator.clipboard.writeText(lines.join('\n')).then(() => {
+    showToast('Week copied to clipboard!');
+  }).catch(() => {
+    showToast('Could not copy — try again.');
+  });
 }
 
 function promptToggleDayOff(dates, rerender) {

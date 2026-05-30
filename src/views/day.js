@@ -1,7 +1,9 @@
 import {
   state, addDays, isSchoolDay, isHoliday, isDayOff,
-  formatDateLong, getAssignmentsForDate, hexToLight,
+  formatDateLong, formatDate, getAssignmentsForDate, hexToLight, save,
 } from '../state.js';
+
+let dragId = null;
 
 export function renderDay(el, rerender) {
   // initialise selection on first use
@@ -118,6 +120,7 @@ export function renderDay(el, rerender) {
         block.className = 'day-block';
         block.style.background = hexToLight(subj.color);
         block.style.color = subj.color;
+        block.draggable = true;
 
         const name = document.createElement('div');
         name.textContent = subj.name;
@@ -135,6 +138,47 @@ export function renderDay(el, rerender) {
           note.textContent = a.note;
           block.appendChild(note);
         }
+        if (a.endDate) {
+          const daysLeft = Math.round(
+            (new Date(a.endDate + 'T12:00:00') - new Date(state.dayViewDate + 'T12:00:00')) / 86400000
+          );
+          const endLabel = document.createElement('div');
+          endLabel.className = 'end-date' + (daysLeft <= 7 ? ' ending-soon' : '');
+          endLabel.textContent = daysLeft === 0 ? 'Last day' : `Until ${formatDate(a.endDate)}`;
+          block.appendChild(endLabel);
+        }
+
+        block.addEventListener('dragstart', e => {
+          dragId = a.id;
+          e.dataTransfer.effectAllowed = 'move';
+          block.style.opacity = '0.4';
+        });
+        block.addEventListener('dragend', () => {
+          block.style.opacity = '';
+          dragId = null;
+        });
+        block.addEventListener('dragover', e => {
+          if (dragId && dragId !== a.id) {
+            e.preventDefault();
+            block.classList.add('drag-over');
+          }
+        });
+        block.addEventListener('dragleave', () => {
+          block.classList.remove('drag-over');
+        });
+        block.addEventListener('drop', e => {
+          e.preventDefault();
+          block.classList.remove('drag-over');
+          if (!dragId || dragId === a.id) return;
+          const fromIdx = state.assignments.findIndex(x => x.id === dragId);
+          const toIdx = state.assignments.findIndex(x => x.id === a.id);
+          if (fromIdx === -1 || toIdx === -1) return;
+          const [moved] = state.assignments.splice(fromIdx, 1);
+          state.assignments.splice(toIdx, 0, moved);
+          dragId = null;
+          save();
+          rerender();
+        });
 
         body.appendChild(block);
       });
